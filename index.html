@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Digital Quotation Pad</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--blue:#1f1fa8;--bg:#eef0f5}
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:var(--bg);color:#222}
+.app{display:flex;gap:16px;padding:16px;align-items:flex-start}
+.panel{width:420px;flex:none;background:#fff;border-radius:10px;padding:16px;max-height:calc(100vh - 32px);overflow:auto;position:sticky;top:16px}
+.panel h2{margin:18px 0 8px;font-size:15px;color:var(--blue);border-bottom:1px solid #ddd;padding-bottom:4px}
+.panel h1{margin:0 0 8px;font-size:18px}
+label{display:block;font-size:12px;color:#555;margin:8px 0 2px}
+input,textarea{width:100%;padding:7px;border:1px solid #bbb;border-radius:6px;font:inherit;font-size:13px}
+textarea{resize:vertical;min-height:54px}
+button{cursor:pointer;border:0;border-radius:6px;padding:8px 12px;font:inherit;font-size:13px}
+.primary{background:var(--blue);color:#fff;width:100%;padding:12px;font-size:15px;font-weight:bold;margin-top:12px}
+.ghost{background:#e5e7f5;color:var(--blue)}
+.del{background:#fde4e4;color:#b00;padding:4px 8px}
+.row{display:flex;gap:6px;margin-top:4px}
+.card{border:1px solid #ddd;border-radius:8px;padding:8px;margin:8px 0;background:#fafafa}
+.hint{font-size:11px;color:#777;margin-top:2px}
+.preview{flex:1;overflow:auto;display:flex;justify-content:center}
+.sheet{width:210mm;min-height:297mm;background:#fff;box-shadow:0 2px 12px #0003;display:flex;flex-direction:column;font-family:"Times New Roman",serif;font-size:11pt;line-height:1.35;flex:none}
+.sh-head{display:flex;align-items:center;gap:14px;padding:12mm 15mm 0}
+.sh-head img{height:20mm;width:auto}
+.bn{font-family:"Noto Sans Bengali","Nirmala UI",sans-serif;color:var(--blue);font-weight:bold}
+.sh-name{font-size:30pt;line-height:1.2}
+.sh-tag{font-size:8.5pt}
+.sh-body{flex:1;padding:8mm 15mm 6mm}
+.sh-foot{margin:0 15mm 10mm;border-top:2px solid var(--blue);padding-top:3mm;text-align:center;font-size:10.5pt}
+.right{text-align:right}.center{text-align:center}
+.pre{white-space:pre-line}
+.title{text-align:center;font-weight:bold;text-decoration:underline;margin:10px 0}
+table.q{width:100%;border-collapse:collapse;margin:8px 0}
+table.q th,table.q td{border:1px solid #000;padding:4px 6px;vertical-align:top}
+table.q td.c{text-align:center;vertical-align:middle}
+.terms{margin-top:10px}
+.terms .t{display:flex;margin:3px 0}.terms .n{width:12mm;flex:none}
+@media (max-width:1000px){.app{flex-direction:column}.panel{width:100%;position:static;max-height:none}.preview{width:100%;justify-content:flex-start}}
+@media print{
+ @page{size:A4;margin:0}
+ body{background:#fff}
+ .panel{display:none}
+ .app{display:block;padding:0}
+ .preview{display:block;overflow:visible}
+ .sheet{box-shadow:none;width:210mm;min-height:296mm}
+ *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="panel">
+  <h1>Digital Quotation Pad</h1>
+  <div class="hint">Fill the form; the A4 page updates live. Then press "Download PDF".</div>
+
+  <h2>Quotation</h2>
+  <label>Date</label><input id="date" type="date">
+  <label>To (one line per row)</label><textarea id="to" rows="4"></textarea>
+  <label>Heading line 1</label><input id="h1">
+  <label>Heading line 2 (product)</label><input id="h2">
+  <label>Intro text</label><textarea id="intro" rows="3"></textarea>
+  <div class="hint">Tip: wrap text in **double stars** to make it bold.</div>
+
+  <h2>Items</h2>
+  <div id="items"></div>
+  <button class="ghost" onclick="addItem()">+ Add item</button>
+
+  <h2>Terms &amp; Conditions</h2>
+  <div id="terms"></div>
+  <button class="ghost" onclick="addTerm()">+ Add term</button>
+
+  <h2>Closing / Signature</h2>
+  <label>Closing line</label><input id="closing">
+  <label>Name</label><input id="sname">
+  <label>Mobile</label><input id="smobile">
+  <label>Company name</label><input id="scompany">
+
+  <h2>Company pad (saved in your browser)</h2>
+  <label>Company name (header)</label><input id="cname">
+  <label>Tagline</label><textarea id="ctag" rows="2"></textarea>
+  <label>Address (footer)</label><input id="caddr">
+  <label>Logo (PNG/JPG)</label><input id="logo" type="file" accept="image/*">
+  <button class="ghost" style="margin-top:6px" onclick="clearLogo()">Remove logo</button>
+
+  <button class="primary" onclick="makePDF()">⬇ Download PDF</button>
+  <div class="hint">In the print window choose "Save as PDF" as destination, and turn off "Headers and footers".</div>
+  <button class="ghost" style="margin-top:10px;width:100%" onclick="newQuote()">New blank quotation</button>
+</aside>
+<main class="preview"><div id="sheet" class="sheet"></div></main>
+</div>
+
+<script>
+const KEY="quotationPad.v1";
+const today=()=>new Date().toISOString().slice(0,10);
+const DEF={
+ date:today(),
+ to:"Transcom Electronics Ltd.\nMeradia service Center 653(Former)\nB 45/1100 ( New ), Nandipara,\nKhilgaon, Dhaka-1219",
+ h1:"PRICE QUOTATION",h2:"POLO – T-SHIRT",
+ intro:"We would like to inform you that, according concern details for **Men's Polo T Shirt** Please find below our best price:",
+ items:[{part:"Men's Polo – T shirt\n**Fabrics** – 100% Polyester (PK)\n**Color** – Royal Blue, Gsm – 160gm\n**Fabrication** –100% knitting - Dyeing\n**Print:Front: Rubber print**",qty:"",rate:"200.00"}],
+ terms:["Delivery:Within 10 Days after received work order with 50% Cash advance. Next 50% immediate after delivery.","The above amount is Including VAT.","Place of Delivery: As per your decision","Part Delivery: Allowed.","Rectification: After order confirmation any alter or rectification on particulars, design or artwork in not allowed."],
+ closing:"Thanks, and best regards",sname:"Md. Ismail Selim.",smobile:"01631457126",scompany:"Eniya Enterprise",
+ cname:"ইনাইয়া এন্টারপ্রাইজ",
+ ctag:"এখানে গার্মেন্টস প্যান্ট-শার্ট, টি-শার্ট খুচরা ও পাইকারী বিক্রয় করা হয় ও সকল প্রকার অর্ডার নেওয়া হয়।",
+ caddr:"ঠিকানাঃ রোড- ১৭, ব্লক- ডি, বাসা- ৩৩, মিরপুর, ঢাকা- ১২১৯।",
+ logo:""
+};
+let S;
+try{S=Object.assign({},DEF,JSON.parse(localStorage.getItem(KEY)||"{}"))}catch(e){S={...DEF}}
+const simple=["date","to","h1","h2","intro","closing","sname","smobile","scompany","cname","ctag","caddr"];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const rich=s=>esc(s).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>");
+function fmtDate(d){if(!d)return"";const[y,m,dd]=d.split("-");return `${dd}-${m}-${y}`}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function upd(){render();save()}
+
+function buildForm(){
+ simple.forEach(k=>{const el=$(k);el.value=S[k];el.oninput=()=>{S[k]=el.value;upd()}});
+ $("logo").onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{S.logo=r.result;upd()};r.readAsDataURL(f)};
+ buildItems();buildTerms();render();
+}
+function buildItems(){
+ const c=$("items");c.innerHTML="";
+ S.items.forEach((it,i)=>{
+  const d=document.createElement("div");d.className="card";
+  d.innerHTML=`<label>Particulars (item ${i+1}) – one line per row</label><textarea rows="5"></textarea>
+  <div class="row"><div style="flex:1"><label>Qty (Pcs)</label><input class="q"></div><div style="flex:1"><label>Rate (Tk/Pc)</label><input class="r"></div></div>
+  <div class="row"><button class="del">Remove item</button></div>`;
+  const ta=d.querySelector("textarea"),q=d.querySelector(".q"),r=d.querySelector(".r");
+  ta.value=it.part;q.value=it.qty;r.value=it.rate;
+  ta.oninput=()=>{it.part=ta.value;upd()};q.oninput=()=>{it.qty=q.value;upd()};r.oninput=()=>{it.rate=r.value;upd()};
+  d.querySelector(".del").onclick=()=>{S.items.splice(i,1);buildItems();upd()};
+  c.appendChild(d);
+ });
+}
+function addItem(){S.items.push({part:"",qty:"",rate:""});buildItems();upd()}
+function buildTerms(){
+ const c=$("terms");c.innerHTML="";
+ S.terms.forEach((t,i)=>{
+  const d=document.createElement("div");d.className="row";
+  d.innerHTML=`<textarea rows="2" style="min-height:0"></textarea><button class="del">✕</button>`;
+  const ta=d.querySelector("textarea");ta.value=t;
+  ta.oninput=()=>{S.terms[i]=ta.value;upd()};
+  d.querySelector(".del").onclick=()=>{S.terms.splice(i,1);buildTerms();upd()};
+  c.appendChild(d);
+ });
+}
+function addTerm(){S.terms.push("");buildTerms();upd()}
+function clearLogo(){S.logo="";$("logo").value="";upd()}
+function newQuote(){
+ if(!confirm("Clear this quotation's details (company pad stays)?"))return;
+ Object.assign(S,{date:today(),to:"",h1:"PRICE QUOTATION",h2:"",intro:"",items:[{part:"",qty:"",rate:""}]});
+ buildForm();save();
+}
+
+function render(){
+ const rows=S.items.map((it,i)=>`<tr><td class="c"><b>${String(i+1).padStart(2,"0")}</b></td><td class="pre">${rich(it.part)}</td><td class="c">${esc(it.qty)}</td><td class="c">${esc(it.rate)}</td></tr>`).join("");
+ const terms=S.terms.filter(t=>t.trim()).map((t,i)=>`<div class="t"><span class="n">${String(i+1).padStart(2,"0")}.</span><span>${rich(t)}</span></div>`).join("");
+ $("sheet").innerHTML=`
+ <div class="sh-head">${S.logo?`<img src="${S.logo}" alt="">`:""}
+  <div><div class="bn sh-name">${esc(S.cname)}</div><div class="bn sh-tag">${esc(S.ctag)}</div></div></div>
+ <div class="sh-body">
+  <div class="right">Date: ${fmtDate(S.date)}</div>
+  <div class="pre" style="margin-top:6px">To,\n${esc(S.to)}</div>
+  ${S.h1?`<div class="title" style="margin-top:14px">${esc(S.h1)}</div>`:""}
+  ${S.h2?`<div class="title">${esc(S.h2)}</div>`:""}
+  <p>Dear Sir,</p>
+  <p>${rich(S.intro)}</p>
+  <table class="q"><thead><tr><th style="width:14mm">SL No.</th><th>Particulars</th><th style="width:28mm">Qty (Pcs)</th><th style="width:32mm">Rate (Tk/Pc)</th></tr></thead><tbody>${rows}</tbody></table>
+  <div class="terms"><i><u>Terms &amp; Conditions:</u></i>${terms}</div>
+  <p style="margin-top:14px">${esc(S.closing)}</p>
+  <div style="margin-top:22px">Name: ${esc(S.sname)}<br>Mobile: ${esc(S.smobile)}<br>Company Name: ${esc(S.scompany)}</div>
+ </div>
+ <div class="sh-foot bn">${esc(S.caddr)}</div>`;
+}
+function makePDF(){
+ const old=document.title;
+ const who=(S.to.split("\n")[0]||"").replace(/[^\w\- ]/g,"").trim();
+ document.title=`Quotation_${S.date}${who?"_"+who:""}`;
+ window.print();
+ setTimeout(()=>document.title=old,1000);
+}
+buildForm();
+</script>
+</body>
+</html>
